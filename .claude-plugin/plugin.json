@@ -1,0 +1,24 @@
+{
+  "name": "gemini",
+  "description": "Gemini CLI integration with unified review skill (gemini:review) that auto-detects content type and domain for code, plan, academic, technical, and research reviews. Also includes web search capability.",
+  "version": "3.0.0",
+  "author": {
+    "name": "robbyt",
+    "email": "robbyt@robbyt.net"
+  },
+  "license": "MIT",
+  "keywords": [
+    "gemini",
+    "ai",
+    "code-review",
+    "plan-review",
+    "academic-review",
+    "technical-review",
+    "web-search",
+    "unified-review"
+  ],
+  "skills": [
+    "./skills/review",
+    "./skills/web-search"
+  ]
+}

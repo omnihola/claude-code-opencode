@@ -1,0 +1,19 @@
+# Dependencies
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test outputs
+tests/tmp/
+
+# Temporary files
+*.tmp
