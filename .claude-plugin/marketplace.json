@@ -1,0 +1,23 @@
+{
+  "name": "claude-code-gemini",
+  "owner": {
+    "name": "omnihola",
+    "email": "omnihola@example.com"
+  },
+  "metadata": {
+    "description": "Gemini CLI integration skills for Claude Code",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "gemini",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/omnihola/claude-code-gemini.git"
+      },
+      "description": "Gemini review skill using gemini-3-pro-preview model",
+      "version": "1.0.0",
+      "strict": true
+    }
+  ]
+}
