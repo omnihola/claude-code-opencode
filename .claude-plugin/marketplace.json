@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Gemini CLI integration skills for Claude Code",
-    "version": "1.0.0"
+    "version": "3.0.0"
   },
   "plugins": [
     {
@@ -16,7 +16,7 @@
         "url": "https://github.com/omnihola/claude-code-gemini.git"
       },
       "description": "Gemini review skill using gemini-3-pro-preview model",
-      "version": "1.0.0",
+      "version": "3.0.0",
       "strict": true
     }
   ]
