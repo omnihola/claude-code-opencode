@@ -1,6 +1,6 @@
 {
   "name": "gemini",
-  "description": "Gemini CLI integration with unified review skill (gemini:review) that auto-detects content type and domain for code, plan, academic, technical, and research reviews. Also includes web search capability.",
+  "description": "Gemini CLI integration with two skills: gemini (single file review) and gemini-folder (directory review). Auto-detects content type and domain for code, plan, academic, technical, and research reviews.",
   "version": "3.0.0",
   "author": {
     "name": "robbyt",
@@ -18,7 +18,7 @@
     "unified-review"
   ],
   "skills": [
-    "./skills/review",
-    "./skills/web-search"
+    "./skills/gemini",
+    "./skills/gemini-folder"
   ]
 }
