@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
-# Test script for gemini plugin
-# This script should be run from the plugin root directory
+# Test script for omnihola opencode plugin
+# Run from the plugin root directory
 
-set -eo pipefail  # Exit on first error and catch failures in pipelines
+set -eo pipefail
 
-# Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_DIR="$(dirname "$SCRIPT_DIR")"
 PLUGIN_NAME=$(basename "$PLUGIN_DIR")
 TEST_DIR="$PLUGIN_DIR/tests"
 
-# Ensure cleanup on exit
 cleanup() {
     rm -f "$TEST_DIR/tmp/integration-test-"*.txt
+    rm -f "$TEST_DIR/tmp/test."*
 }
 trap cleanup EXIT
 
@@ -30,18 +29,17 @@ else
     CLAUDE_CMD=""
 fi
 
-# Check for gemini CLI
-if command -v gemini >/dev/null 2>&1; then
-    GEMINI_CMD="gemini"
+# Check for opencode CLI
+if command -v opencode >/dev/null 2>&1; then
+    OPENCODE_CMD="opencode"
+elif [ -x "$HOME/.opencode/bin/opencode" ]; then
+    OPENCODE_CMD="$HOME/.opencode/bin/opencode"
 else
-    GEMINI_CMD=""
+    OPENCODE_CMD=""
 fi
 
-# Timeout for integration tests (5 minutes)
 INTEGRATION_TEST_TIMEOUT=300
 
-# Portable timeout function (macOS doesn't have timeout)
-# Usage: run_with_timeout <timeout_secs> <output_file> <command...>
 run_with_timeout() {
     local timeout_secs="$1"
     local output_file="$2"
@@ -57,12 +55,10 @@ run_with_timeout() {
     return "$result"
 }
 
-# Test counter
 TESTS_RUN=0
 TESTS_PASSED=0
 TESTS_SKIPPED=0
 
-# Test helper functions
 run_test() {
     local test_name="$1"
     TESTS_RUN=$((TESTS_RUN + 1))
@@ -88,6 +84,8 @@ skip_test() {
 echo "Running validation tests for $PLUGIN_NAME..."
 echo
 
+# --- Structural validation ---
+
 run_test "Validate plugin with claude CLI"
 if [ -z "$CLAUDE_CMD" ]; then
     skip_test "claude CLI not found"
@@ -100,7 +98,6 @@ else
     fi
 fi
 
-# Verify shared references at plugin root
 SHARED_REFS=("setup.md" "commands.md" "patterns.md")
 for ref_file in "${SHARED_REFS[@]}"; do
     run_test "Verify shared reference $ref_file exists"
@@ -112,177 +109,108 @@ for ref_file in "${SHARED_REFS[@]}"; do
     fi
 done
 
-# Verify all 4 skills exist with proper frontmatter
-SKILLS=("web-search" "plan-review" "diff-review" "codebase-analysis" "review")
-for skill in "${SKILLS[@]}"; do
-    run_test "Verify skill $skill exists with frontmatter"
-    SKILL_FILE="$PLUGIN_DIR/skills/$skill/SKILL.md"
-    if [ ! -f "$SKILL_FILE" ]; then
-        fail_test "$skill/SKILL.md not found"
+run_test "Verify opencode skill exists with frontmatter"
+SKILL_FILE="$PLUGIN_DIR/skills/opencode/SKILL.md"
+if [ ! -f "$SKILL_FILE" ]; then
+    fail_test "skills/opencode/SKILL.md not found"
+    exit 1
+fi
+if ! head -20 "$SKILL_FILE" | grep -q "^name:"; then
+    fail_test "skills/opencode/SKILL.md missing 'name' frontmatter"
+    exit 1
+fi
+if ! head -20 "$SKILL_FILE" | grep -q "^description:"; then
+    fail_test "skills/opencode/SKILL.md missing 'description' frontmatter"
+    exit 1
+fi
+pass_test
+
+run_test "Verify old gemini skills are removed"
+if [ -d "$PLUGIN_DIR/skills/gemini" ] || [ -d "$PLUGIN_DIR/skills/gemini-folder" ]; then
+    fail_test "Old gemini skills still present — delete skills/gemini/ and skills/gemini-folder/"
+    exit 1
+fi
+pass_test
+
+run_test "Verify .opencode-review.json config exists"
+if [ ! -f "$PLUGIN_DIR/.opencode-review.json" ]; then
+    fail_test ".opencode-review.json not found"
+    exit 1
+fi
+if ! python3 -c "import json,sys; json.load(open('$PLUGIN_DIR/.opencode-review.json'))" 2>/dev/null; then
+    fail_test ".opencode-review.json is not valid JSON"
+    exit 1
+fi
+pass_test
+
+run_test "Verify .opencode-review.json has required fields"
+REQUIRED_FIELDS=("model" "max_files_per_batch" "max_concurrent_agents" "exclude_patterns")
+for field in "${REQUIRED_FIELDS[@]}"; do
+    if ! python3 -c "import json,sys; d=json.load(open('$PLUGIN_DIR/.opencode-review.json')); sys.exit(0 if '$field' in d else 1)" 2>/dev/null; then
+        fail_test ".opencode-review.json missing field: $field"
         exit 1
     fi
-    if ! head -20 "$SKILL_FILE" | grep -q "^name:"; then
-        fail_test "$skill missing 'name' frontmatter"
-        exit 1
-    fi
-    if ! head -20 "$SKILL_FILE" | grep -q "^description:"; then
-        fail_test "$skill missing 'description' frontmatter"
-        exit 1
-    fi
-    pass_test
 done
+pass_test
 
-run_test "End-to-end integration with web-search skill (locating the largest cat)"
-if [ -z "$CLAUDE_CMD" ]; then
-    skip_test "claude CLI not found"
-elif [ -z "$GEMINI_CMD" ]; then
-    skip_test "gemini CLI not found"
-elif ! gemini "test" -o text >/dev/null 2>&1; then
-    skip_test "gemini CLI not authenticated"
-else
-    mkdir -p "$TEST_DIR/tmp"
-    TEST_OUTPUT="$TEST_DIR/tmp/integration-test-$$.txt"
-    TEST_PROMPT="Use the gemini:web-search skill to find the current world record holder for the largest domestic cat. Report what Gemini found."
-
-    if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" --permission-mode bypassPermissions --tools "Bash" --print "$TEST_PROMPT"; then
-        if grep -qi "gemini" "$TEST_OUTPUT" && [ -s "$TEST_OUTPUT" ]; then
-            pass_test
-        else
-            fail_test "Output doesn't contain expected Gemini response"
-            rm -f "$TEST_OUTPUT"
-            exit 1
-        fi
-    else
-        fail_test "claude CLI execution failed or timed out"
-        rm -f "$TEST_OUTPUT"
-        exit 1
-    fi
-
-    rm -f "$TEST_OUTPUT"
+run_test "Verify old .gemini-config.json is removed"
+if [ -f "$PLUGIN_DIR/.gemini-config.json" ]; then
+    fail_test ".gemini-config.json still present — delete it"
+    exit 1
 fi
+pass_test
 
-run_test "End-to-end integration with diff-review skill"
-if [ -z "$CLAUDE_CMD" ]; then
-    skip_test "claude CLI not found"
-elif [ -z "$GEMINI_CMD" ]; then
-    skip_test "gemini CLI not found"
-elif ! gemini "test" -o text >/dev/null 2>&1; then
-    skip_test "gemini CLI not authenticated"
-else
-    mkdir -p "$TEST_DIR/tmp"
-    TEST_OUTPUT="$TEST_DIR/tmp/integration-test-$$.txt"
-    TEST_DIFF="$TEST_DIR/tmp/test.diff"
-
-    # Create a test diff file
-    cat > "$TEST_DIFF" << 'DIFF_EOF'
-diff --git a/example.py b/example.py
---- a/example.py
-+++ b/example.py
-@@ -1,5 +1,7 @@
- def hello():
--    print("hello")
-+    print("hello world")
-+
-+def goodbye():
-+    print("goodbye")
-DIFF_EOF
-
-    TEST_PROMPT="Use the gemini:diff-review skill to review the code changes at tests/tmp/test.diff. Report what Gemini found."
-
-    if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" --permission-mode bypassPermissions --tools "Bash" --print "$TEST_PROMPT"; then
-        if grep -qi "gemini" "$TEST_OUTPUT" && [ -s "$TEST_OUTPUT" ]; then
-            pass_test
-        else
-            fail_test "Output doesn't contain expected Gemini response"
-            rm -f "$TEST_OUTPUT" "$TEST_DIFF"
-            exit 1
-        fi
-    else
-        fail_test "claude CLI execution failed or timed out"
-        rm -f "$TEST_OUTPUT" "$TEST_DIFF"
-        exit 1
-    fi
-
-    rm -f "$TEST_OUTPUT" "$TEST_DIFF"
+run_test "Verify plugin.json references opencode skill"
+if ! grep -q '"./skills/opencode"' "$PLUGIN_DIR/.claude-plugin/plugin.json"; then
+    fail_test "plugin.json does not reference ./skills/opencode"
+    exit 1
 fi
-
-run_test "End-to-end integration with plan-review skill"
-if [ -z "$CLAUDE_CMD" ]; then
-    skip_test "claude CLI not found"
-elif [ -z "$GEMINI_CMD" ]; then
-    skip_test "gemini CLI not found"
-elif ! gemini "test" -o text >/dev/null 2>&1; then
-    skip_test "gemini CLI not authenticated"
-else
-    mkdir -p "$TEST_DIR/tmp"
-    TEST_OUTPUT="$TEST_DIR/tmp/integration-test-$$.txt"
-    TEST_PLAN="$TEST_DIR/tmp/test-plan.md"
-
-    # Create a test plan file
-    cat > "$TEST_PLAN" << 'PLAN_EOF'
-# Test Implementation Plan
-
-## Goal
-Add user authentication to the application.
-
-## Steps
-1. Create user model with email and password fields
-2. Add login endpoint
-3. Add registration endpoint
-4. Implement JWT token generation
-
-## Risks
-- Password storage security
-- Token expiration handling
-PLAN_EOF
-
-    TEST_PROMPT="Use the gemini:plan-review skill to review the plan at tests/tmp/test-plan.md. Report Gemini's critique."
-
-    if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" --permission-mode bypassPermissions --tools "Bash" --print "$TEST_PROMPT"; then
-        if grep -qi "gemini" "$TEST_OUTPUT" && [ -s "$TEST_OUTPUT" ]; then
-            pass_test
-        else
-            fail_test "Output doesn't contain expected Gemini response"
-            rm -f "$TEST_OUTPUT" "$TEST_PLAN"
-            exit 1
-        fi
-    else
-        fail_test "claude CLI execution failed or timed out"
-        rm -f "$TEST_OUTPUT" "$TEST_PLAN"
-        exit 1
-    fi
-
-    rm -f "$TEST_OUTPUT" "$TEST_PLAN"
+if grep -q '"./skills/gemini"' "$PLUGIN_DIR/.claude-plugin/plugin.json"; then
+    fail_test "plugin.json still references old ./skills/gemini"
+    exit 1
 fi
+pass_test
 
-run_test "End-to-end integration with codebase-analysis skill"
+# --- Integration test ---
+
+run_test "End-to-end: opencode skill triggered by 'review with opencode'"
 if [ -z "$CLAUDE_CMD" ]; then
     skip_test "claude CLI not found"
-elif [ -z "$GEMINI_CMD" ]; then
-    skip_test "gemini CLI not found"
-elif ! gemini "test" -o text >/dev/null 2>&1; then
-    skip_test "gemini CLI not authenticated"
+elif [ -z "$OPENCODE_CMD" ]; then
+    skip_test "opencode CLI not found"
+elif ! "$OPENCODE_CMD" run "respond with just the word HELLO" --format json -m anthropic/claude-haiku-4-5 >/dev/null 2>&1; then
+    skip_test "opencode CLI not authenticated or not working"
 else
     mkdir -p "$TEST_DIR/tmp"
     TEST_OUTPUT="$TEST_DIR/tmp/integration-test-$$.txt"
+    TEST_FILE="$TEST_DIR/tmp/test.py"
 
-    TEST_PROMPT="Use the gemini:codebase-analysis skill to analyze the structure of the plugins/gemini directory. Give a brief summary of what Gemini found."
+    cat > "$TEST_FILE" << 'PYEOF'
+def add(a, b):
+    return a + b
+PYEOF
 
-    if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" --permission-mode bypassPermissions --tools "Bash" --print "$TEST_PROMPT"; then
-        if grep -qi "gemini" "$TEST_OUTPUT" && [ -s "$TEST_OUTPUT" ]; then
+    TEST_PROMPT="Use the omnihola:opencode skill to review the file at tests/tmp/test.py. Report what OpenCode found."
+
+    if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" \
+        "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" \
+        --permission-mode bypassPermissions \
+        --tools "Bash,Agent" \
+        --print "$TEST_PROMPT"; then
+        if grep -qi "opencode\|review" "$TEST_OUTPUT" && [ -s "$TEST_OUTPUT" ]; then
             pass_test
         else
-            fail_test "Output doesn't contain expected Gemini response"
-            rm -f "$TEST_OUTPUT"
+            fail_test "Output doesn't contain expected OpenCode response"
+            rm -f "$TEST_OUTPUT" "$TEST_FILE"
             exit 1
         fi
     else
         fail_test "claude CLI execution failed or timed out"
-        rm -f "$TEST_OUTPUT"
+        rm -f "$TEST_OUTPUT" "$TEST_FILE"
         exit 1
     fi
 
-    rm -f "$TEST_OUTPUT"
+    rm -f "$TEST_OUTPUT" "$TEST_FILE"
 fi
 
 echo
