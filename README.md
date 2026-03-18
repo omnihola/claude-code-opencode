@@ -1,52 +1,52 @@
-# Gemini Code Plugin for Claude Code
+# omnihola — Gemini Plugin for Claude Code
 
-A Claude Code plugin that integrates Google Gemini CLI to provide unified review capabilities across multiple content types and domains.
+A Claude Code plugin that integrates Google Gemini CLI to provide review capabilities across code, plans, and entire directories.
 
-## Features
+## Skills
 
-- **Unified Review Skill** (`gemini:review`) - Auto-detects content type and domain
-- **Content Types**: Code, Plan, Academic, Technical, Research, Mathematics
-- **Domain Expertise**: Chemistry, Materials, Physics, Biology, Software Engineering, Mathematics
-- **Web Search** - Real-time web research capability
-- **Map-Reduce** - Handles large files efficiently
+| Skill | Trigger phrases | Description |
+|-------|----------------|-------------|
+| `omnihola:gemini` | "review with gemini", "have gemini review", "get second opinion", "critique this" | Review a file or content with Gemini |
+| `omnihola:gemini-folder` | "review folder", "analyze directory", "scan project" | Review an entire directory using parallel sub-agents |
 
 ## Installation
 
 ```bash
 # Clone the repository
-git clone <repo-url>
+git clone https://github.com/omnihola/claude-code-gemini.git
 
 # Ensure Gemini CLI is installed and authenticated
 gemini auth
 ```
 
-## Quick Start
+Then install the plugin in Claude Code:
 
 ```bash
-# Review code - auto-detected
-python skills/review/executor.py src/main.py "review this code" .
-
-# Review with explicit domain
-python skills/review/executor.py research/paper.pdf "review as a chemist" .
+claude plugin install ./claude-code-gemini
 ```
 
-## Skills
+## Quick Start
 
-| Skill | Description |
-|-------|-------------|
-| `gemini:review` | Unified review with auto-detection (v3.0) |
-| `gemini:web-search` | Web search capability |
+Just ask Claude Code naturally:
 
-## Deprecated Skills
-
-The following skills are deprecated in favor of the unified `gemini:review`:
-- `diff-review`
-- `plan-review`
-- `codebase-analysis`
+```
+"Have Gemini review my changes"
+"Get a second opinion on this plan"
+"Review the src/ folder with Gemini"
+```
 
 ## Configuration
 
-See `references/setup.md` for installation and authentication details.
+Settings are stored in `.gemini-config.json` at the project root:
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `model` | Gemini model to use | `gemini-3.1-pro-preview` |
+| `concurrency_limit` | Max parallel agents (folder review) | `3` |
+| `timeouts.default` | Request timeout (seconds) | `120` |
+| `file_limits.text_max_bytes` | Max text file size | `2MB` |
+
+See `references/setup.md` for full setup and troubleshooting.
 
 ## Version
 
