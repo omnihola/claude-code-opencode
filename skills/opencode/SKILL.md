@@ -9,7 +9,7 @@ Use OpenCode CLI for high-quality, model-agnostic reviews of code, plans, diffs,
 
 ## Configuration
 
-Read `.opencode-review.json` from the project root before every review. If the file is missing, use these defaults silently:
+Read `.opencode-review.json` from the project root before every review. If the file is missing, use these defaults silently. If the file is present but contains invalid JSON, fail-fast: "`.opencode-review.json` is malformed — fix the JSON syntax or delete it to use defaults."
 
 ```json
 {
@@ -69,8 +69,9 @@ Model: [provider/model]
 1. Read config: model, max_files_per_batch, max_concurrent_agents, exclude_patterns
 2. Discover files:
    - In a git repo: run `git ls-files` (respects .gitignore automatically)
-   - Fallback: `find . -type f` filtered by exclude_patterns
-3. Group files into batches of `max_files_per_batch`, grouped semantically by parent directory (e.g., all `src/` files in one batch, all `tests/` in another)
+   - Fallback: `find . -type f` filtered by exclude_patterns using quoted patterns, e.g.:
+     `find . -type f -not -path "./node_modules/*" -not -path "./.git/*"`
+3. Group files into batches of `max_files_per_batch`, grouped by **top-level directory** (e.g., `src/components/Button.tsx` and `src/utils/helpers.ts` both belong to the `src/` group; `tests/unit/foo.test.ts` belongs to `tests/`). Files at the root with no parent directory form their own group.
 4. If total batches > max_concurrent_agents, split into sequential waves of max_concurrent_agents each. Wait for a full wave to complete before dispatching the next wave
 5. Dispatch parallel sub-agents (one per batch in the current wave):
    - Each sub-agent runs: `opencode run "Review these files for quality, bugs, and improvement opportunities. [user's focus if specified]" -f file1 -f file2 ... -m <provider/model>` (use `dangerouslyDisableSandbox: true`)
@@ -106,6 +107,7 @@ Model: [provider/model]
 | Auth failure | Fail-fast: "OpenCode authentication failed. Run: `opencode providers login`" |
 | No files found (directory) | Fail-fast: "No files found in [path] matching current filters" |
 | Config file missing | Use defaults silently |
+| Config file present but malformed | Fail-fast: "`.opencode-review.json` is malformed — fix JSON or delete it" |
 | Sub-agent error (single-file) | Fail-fast, surface full error |
 | Sub-agent error (directory) | Note failure in synthesis, continue other batches |
 
@@ -114,4 +116,4 @@ Model: [provider/model]
 1. **Sub-agents only** — all `opencode run` calls go through sub-agents
 2. **Feedback only** — OpenCode critiques, Claude Code writes/modifies
 3. **`dangerouslyDisableSandbox: true`** — required for OpenCode filesystem access
-4. **Temp file cleanup** — always delete `.opencode-review-input.tmp` when done
+4. **Temp file cleanup** — always delete `.opencode-review-input.tmp` when done (use trap/try-finally so cleanup runs even on sub-agent failure)

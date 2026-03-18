@@ -38,6 +38,14 @@ else
     OPENCODE_CMD=""
 fi
 
+# Check for python3 (required for JSON validation tests)
+if command -v python3 >/dev/null 2>&1; then
+    PYTHON3_CMD="python3"
+else
+    echo "Warning: python3 not found — JSON validation tests will be skipped"
+    PYTHON3_CMD=""
+fi
+
 INTEGRATION_TEST_TIMEOUT=300
 
 run_with_timeout() {
@@ -137,21 +145,28 @@ if [ ! -f "$PLUGIN_DIR/.opencode-review.json" ]; then
     fail_test ".opencode-review.json not found"
     exit 1
 fi
-if ! python3 -c "import json,sys; json.load(open('$PLUGIN_DIR/.opencode-review.json'))" 2>/dev/null; then
+if [ -z "$PYTHON3_CMD" ]; then
+    skip_test "python3 not available — skipping JSON syntax check"
+elif ! "$PYTHON3_CMD" -c "import json,sys; json.load(open('$PLUGIN_DIR/.opencode-review.json'))" 2>/dev/null; then
     fail_test ".opencode-review.json is not valid JSON"
     exit 1
+else
+    pass_test
 fi
-pass_test
 
 run_test "Verify .opencode-review.json has required fields"
-REQUIRED_FIELDS=("model" "max_files_per_batch" "max_concurrent_agents" "exclude_patterns")
-for field in "${REQUIRED_FIELDS[@]}"; do
-    if ! python3 -c "import json,sys; d=json.load(open('$PLUGIN_DIR/.opencode-review.json')); sys.exit(0 if '$field' in d else 1)" 2>/dev/null; then
-        fail_test ".opencode-review.json missing field: $field"
-        exit 1
-    fi
-done
-pass_test
+if [ -z "$PYTHON3_CMD" ]; then
+    skip_test "python3 not available — skipping field check"
+else
+    REQUIRED_FIELDS=("model" "max_files_per_batch" "max_concurrent_agents" "exclude_patterns")
+    for field in "${REQUIRED_FIELDS[@]}"; do
+        if ! "$PYTHON3_CMD" -c "import json,sys; d=json.load(open('$PLUGIN_DIR/.opencode-review.json')); sys.exit(0 if '$field' in d else 1)" 2>/dev/null; then
+            fail_test ".opencode-review.json missing field: $field"
+            exit 1
+        fi
+    done
+    pass_test
+fi
 
 run_test "Verify old .gemini-config.json is removed"
 if [ -f "$PLUGIN_DIR/.gemini-config.json" ]; then
@@ -190,7 +205,7 @@ def add(a, b):
     return a + b
 PYEOF
 
-    TEST_PROMPT="Use the omnihola:opencode skill to review the file at tests/tmp/test.py. Report what OpenCode found."
+    TEST_PROMPT="Use the claude-code-opencode:opencode skill to review the file at tests/tmp/test.py. Report what OpenCode found."
 
     if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" \
         "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" \
