@@ -1,22 +1,22 @@
 {
-  "name": "claude-code-gemini",
+  "name": "claude-code-opencode",
   "owner": {
     "name": "omnihola",
     "email": "omnihola@example.com"
   },
   "metadata": {
-    "description": "Gemini CLI integration skills for Claude Code",
-    "version": "3.0.0"
+    "description": "OpenCode CLI integration: model-agnostic review skill for code, plans, and directories",
+    "version": "4.0.0"
   },
   "plugins": [
     {
-      "name": "gemini",
+      "name": "omnihola/claude-code-opencode",
       "source": {
         "source": "url",
-        "url": "https://github.com/omnihola/claude-code-gemini.git"
+        "url": "https://github.com/omnihola/claude-code-opencode.git"
       },
-      "description": "Gemini review skill using gemini-3-pro-preview model",
-      "version": "3.0.0",
+      "description": "Model-agnostic review skill using OpenCode CLI. Supports any AI provider via provider/model config.",
+      "version": "4.0.0",
       "strict": true
     }
   ]
