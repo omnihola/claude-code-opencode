@@ -1,5 +1,5 @@
 {
-  "name": "gemini",
+  "name": "omnihola",
   "description": "Gemini CLI integration with two skills: gemini (single file review) and gemini-folder (directory review). Auto-detects content type and domain for code, plan, academic, technical, and research reviews.",
   "version": "3.0.0",
   "author": {
