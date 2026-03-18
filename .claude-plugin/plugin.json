@@ -1,5 +1,5 @@
 {
-  "name": "claude-code-opencode",
+  "name": "omnihola/claude-code-opencode",
   "description": "OpenCode CLI integration: model-agnostic review skill for code, plans, and directories. Supports any AI provider via provider/model config.",
   "version": "4.0.0",
   "author": {

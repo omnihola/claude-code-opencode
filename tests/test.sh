@@ -205,7 +205,7 @@ def add(a, b):
     return a + b
 PYEOF
 
-    TEST_PROMPT="Use the claude-code-opencode:opencode skill to review the file at tests/tmp/test.py. Report what OpenCode found."
+    TEST_PROMPT="Use the omnihola/claude-code-opencode:opencode skill to review the file at tests/tmp/test.py. Report what OpenCode found."
 
     if run_with_timeout "$INTEGRATION_TEST_TIMEOUT" "$TEST_OUTPUT" \
         "$CLAUDE_CMD" --plugin-dir "$PLUGIN_DIR" \
