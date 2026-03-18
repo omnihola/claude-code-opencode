@@ -1,0 +1,6 @@
+{
+  "model": "anthropic/claude-sonnet-4-6",
+  "max_files_per_batch": 20,
+  "max_concurrent_agents": 5,
+  "exclude_patterns": ["node_modules", ".git", "dist", ".claude-plugin", "tests/tmp"]
+}
