@@ -1,73 +1,82 @@
-# Gemini Integration Patterns
+# OpenCode Integration Patterns
 
-Shared patterns for all Gemini skills.
+Shared patterns for the opencode review skill.
 
 ## Core Principle
 
-Claude Code handles all code writing, file operations, and commands. Gemini provides consulting (second opinions) and search capabilities.
+Claude Code handles all code writing, file operations, and command execution.
+OpenCode provides second opinions, reviews, and analysis. The consultant pattern:
+**Claude writes, OpenCode critiques.**
 
 ## Model Selection
 
 ```
 Deep analysis or complex review?
-├── Yes → Use default (Gemini 3 Pro)
-└── No → Use gemini-2.5-flash
+├── Yes → Use default from .opencode-review.json (e.g., anthropic/claude-sonnet-4-6)
+└── No  → Use a faster/cheaper model (e.g., anthropic/claude-haiku-4-5)
 ```
 
-```bash
-# Deep analysis - use Pro (default)
-gemini "Use codebase_investigator to analyze architecture" -o text
+Override inline: "review with opencode using `google/gemini-2.5-pro`"
 
-# Quick search - use Flash
-gemini "Latest React version?" -m gemini-2.5-flash -o text
+## Sub-Agent Pattern
+
+All OpenCode calls must go through sub-agents:
+
+```
+Main Claude session
+  └── dispatch sub-agent
+        └── sub-agent calls: opencode run "prompt" -f file -m model
+        └── sub-agent returns output
+  └── main session presents result
 ```
 
-## Rate Limit Management
+This protects the main context window from large review outputs.
 
-Free tier: 60/min, 1000/day. Strategies:
+## Batching for Directory Reviews
 
-**Let auto-retry handle it:** CLI retries automatically with backoff.
+Group files semantically (by parent directory) rather than arbitrarily:
 
-**Use Flash for lower priority:** Flash has separate quota.
-
-**Batch related questions:**
-```bash
-# Instead of multiple calls, batch them:
-gemini "Review files A, B, and C. For each, identify bugs." -o text
+```
+100 files in repo
+├── src/ (30 files) → batch 1 (if ≤ max_files_per_batch)
+├── tests/ (25 files) → batch 2
+├── docs/ (10 files) → batch 3
+└── root files (5 files) → batch 4
 ```
 
-## Session Continuity
+Dispatch batches in parallel waves, capped by `max_concurrent_agents`.
 
-Use sessions for multi-turn consultations:
+## Temp File Convention
+
+When content is inline (not a file path), save to `.opencode-review-input.tmp`:
 
 ```bash
-# Initial analysis (session saved automatically)
-gemini "Use codebase_investigator to analyze this project" -o text
+# Write inline content
+echo "$content" > .opencode-review-input.tmp
 
-# Continue in same session
-echo "What patterns did you find?" | gemini -r 1 -o text
+# Pass to opencode via sub-agent
+opencode run "Review this" -f .opencode-review-input.tmp -m anthropic/claude-sonnet-4-6
+
+# Always clean up
+rm -f .opencode-review-input.tmp
 ```
 
 ## Validation
 
-Always validate Gemini's recommendations:
-
-1. **Verify against official docs** - web search may find outdated info
-2. **Test recommendations** - don't blindly implement suggestions
-3. **Review for context** - Gemini may miss project-specific constraints
-4. **Get multiple opinions** - use Claude's reasoning to evaluate
+Always validate OpenCode's recommendations:
+1. **Test suggestions before applying** — don't blindly implement feedback
+2. **Consider project context** — OpenCode may miss project-specific constraints
+3. **Use Claude's judgment** — evaluate OpenCode's output critically
 
 ## Best Practices
 
-**Do use Gemini for:**
+**Use OpenCode for:**
 - Code review and security audits
-- Web research for current information
-- Architecture analysis
-- Second opinions on design decisions
+- Plan critique and risk analysis
+- Architecture second opinions
+- Directory-wide quality analysis
 
-**Don't use Gemini for:**
-- Primary code generation (Claude's job)
-- File operations (use Claude's tools)
-- Running commands (use Claude's Bash tool)
-
-**Remember:** Claude writes code, Gemini provides feedback.
+**Don't use OpenCode for:**
+- Primary code generation (Claude Code's job)
+- File operations (use Claude Code's tools)
+- Running build/test commands (use Claude Code's Bash tool)

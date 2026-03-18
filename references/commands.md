@@ -1,43 +1,55 @@
-# Gemini CLI Quick Reference
+# OpenCode CLI Quick Reference
 
-For complete documentation, see [official Gemini CLI docs](https://github.com/google-gemini/gemini-cli).
+For complete documentation, see [official OpenCode docs](https://opencode.ai/docs).
 
 ## Basic Usage
 
 ```bash
-gemini "[prompt]" -o text 2>&1
+opencode run "prompt" -m provider/model
 ```
 
 ## Common Options
 
 | Option | Description |
 |--------|-------------|
-| `-o text` | Human-readable output |
-| `-o json` | Structured output with stats |
-| `-m gemini-2.5-flash` | Faster model for simple tasks |
-| `-r [index]` | Resume session by index |
-| `--list-sessions` | List available sessions |
+| `-m provider/model` | Model to use (e.g., `anthropic/claude-sonnet-4-6`) |
+| `-f path` | Attach a file (repeatable: `-f file1 -f file2`) |
+| `--format json` | Output raw JSON events |
+| `-c` | Continue the last session |
+| `-s session-id` | Continue a specific session |
 
-## JSON Output Structure
+## Multi-file Review
 
-```json
-{
-  "response": "actual content",
-  "stats": {
-    "models": { "tokens": {...} },
-    "tools": { "byName": {...} }
-  }
-}
+```bash
+opencode run "Review these files" -f src/main.py -f src/utils.py -m anthropic/claude-sonnet-4-6
+```
+
+## Multi-line Prompts (Heredoc)
+
+```bash
+opencode run -f file.py -m anthropic/claude-sonnet-4-6 << 'EOF'
+Review this file for:
+1. Security vulnerabilities
+2. Performance issues
+3. Code style
+EOF
+```
+
+## List Available Models
+
+```bash
+opencode models                    # All providers
+opencode models anthropic          # Specific provider
 ```
 
 ## Session Management
 
 ```bash
-gemini --list-sessions               # List sessions
-echo "follow-up" | gemini -r 1 -o text   # Resume by index
+opencode session list              # List sessions
+opencode run "follow-up" -c        # Continue last session
 ```
 
 ## More Information
 
-- Full CLI reference: `gemini --help`
-- Official docs: https://github.com/google-gemini/gemini-cli
+- Full CLI reference: `opencode --help`
+- Official docs: https://opencode.ai/docs

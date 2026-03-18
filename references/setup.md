@@ -1,80 +1,76 @@
-# Gemini CLI Setup & Troubleshooting
+# OpenCode CLI Setup & Troubleshooting
 
-Shared reference for all Gemini skills.
+Shared reference for the opencode review skill.
 
 ## Prerequisites
 
-Gemini CLI must be installed and authenticated before using any Gemini skill.
+OpenCode CLI must be installed and authenticated before using the opencode skill.
 
 **Installation:**
 ```bash
-# macOS
-brew install gemini-cli
+# Cross-platform (npm)
+npm install -g opencode-ai
 
-# Cross-platform
-npm install -g @google/gemini-cli
+# macOS (brew)
+brew install opencode
 ```
 
 **Verify:**
 ```bash
-gemini --version  # Should show v0.17.0+
-gemini "test" -o text  # Should respond
+opencode --version
+opencode run "test" -m anthropic/claude-haiku-4-5  # Should respond
 ```
 
 ## Authentication
 
-Claude Code will NOT configure authentication. Complete setup manually using [official docs](https://github.com/google-gemini/gemini-cli).
+Authenticate with your chosen provider:
+
+```bash
+opencode providers login
+```
+
+Claude Code will NOT configure authentication. Complete setup manually using the
+[official OpenCode docs](https://opencode.ai/docs).
+
+## Sandbox Bypass
+
+OpenCode requires filesystem write access for session/tmp data. When Claude Code
+calls `opencode run` via the Bash tool, use `dangerouslyDisableSandbox: true` to
+prevent EPERM errors.
 
 ## File Access
 
-Gemini can only read files within the workspace directory (project root). It cannot access `/tmp/` or other system directories.
+Pass file paths directly via the `-f` flag:
 
 ```bash
-# Save to project root for Gemini to read
-git diff > .gemini-review.diff
-gemini "Review .gemini-review.diff" -o text 2>&1
-rm .gemini-review.diff
+opencode run "Review this file for bugs" -f path/to/file.py -m anthropic/claude-sonnet-4-6
 ```
+
+For inline content (diffs, code snippets), save to `.opencode-review-input.tmp`
+in the project root first, then pass that path via `-f`. Delete the temp file
+after the review completes.
+
+## Model Selection
+
+Models use `provider/model` format:
+
+| Provider | Example model string |
+|----------|---------------------|
+| Anthropic | `anthropic/claude-sonnet-4-6` |
+| Anthropic (fast) | `anthropic/claude-haiku-4-5` |
+| OpenAI | `openai/gpt-4o` |
+| Google | `google/gemini-2.5-pro` |
+
+Run `opencode models` to list all available models for authenticated providers.
 
 ## Troubleshooting
 
-### Command Execution
+### EPERM error
+Ensure `dangerouslyDisableSandbox: true` is set when calling via Bash tool.
 
-Gemini cannot run shell commands in the current environment. Claude must run commands and save output to files for Gemini to review.
+### Auth failure
+Run `opencode providers login` and follow the prompts.
 
-```bash
-git diff > .gemini-review.diff
-gemini "Review the diff at .gemini-review.diff" -o text 2>&1
-rm .gemini-review.diff
-```
-
-### Sandbox Permission Error (EPERM)
-
-**Problem:** `EPERM: operation not permitted, mkdir '/Users/[user]/.gemini/tmp/...'`
-
-**Cause:** Gemini needs write access to `~/.gemini/tmp/` for chat recording. Claude Code's sandbox blocks this.
-
-**Solution:** Use `dangerouslyDisableSandbox: true` when calling gemini via Bash tool.
-
-## Working with Files
-
-Gemini can read files directly from disk. Pass file paths instead of embedding content.
-
-```bash
-gemini "Review the script at path/to/file.sh" -o text
-```
-
-**Why paths are better:**
-- Avoids shell escaping issues
-- Preserves exact file content
-- More efficient for large files
-
-## Response Time
-
-Gemini may take several minutes for complex tasks (file analysis, web search, codebase investigation). Allow up to 10 minutes before assuming timeout.
-
-## Rate Limits
-
-Free tier: 60 requests/min, 1000/day. The CLI auto-retries with backoff.
-
-Use `-m gemini-2.5-flash` for faster, lower-priority tasks.
+### Slow responses
+Complex reviews may take several minutes. The default timeout in
+`.opencode-review.json` covers most cases. Each sub-agent runs independently.
