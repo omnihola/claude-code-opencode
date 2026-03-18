@@ -1,5 +1,7 @@
 # OpenCode Review Plugin Implementation Plan
 
+> **STATUS: COMPLETED** — This plan was fully executed on 2026-03-18. All tasks are done and committed. This document is a historical reference. Do not re-execute tasks — the workspace is already in the post-migration state (`skills/gemini/` and `.gemini-config.json` have been deleted, `skills/opencode/SKILL.md` exists, etc.).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the Gemini CLI plugin with a unified, model-agnostic OpenCode CLI review skill.
@@ -311,7 +313,7 @@ If the ordering differs from `opencode run "prompt" -f file -m model`, adjust al
 
 Write `skills/opencode/SKILL.md` with the following content:
 
-```markdown
+````markdown
 ---
 name: opencode
 description: Model-agnostic review skill using OpenCode CLI. Trigger with "review with opencode", "have opencode review", "get second opinion", "critique this", "review folder", "analyze directory", "scan project".
@@ -432,7 +434,7 @@ Model: [provider/model]
 2. **Feedback only** — OpenCode critiques, Claude Code writes/modifies
 3. **`dangerouslyDisableSandbox: true`** — required for OpenCode filesystem access
 4. **Temp file cleanup** — always delete `.opencode-review-input.tmp` when done (both on success AND on failure — use a try/finally pattern or trap in the sub-agent)
-```
+````
 
 - [ ] **Step 2: Verify the file was created**
 
@@ -564,13 +566,15 @@ Expected: both "old gemini skills removed" and ".gemini-config.json removed" sho
 - [ ] **Step 4: Commit deletions and archive as two separate commits**
 
 ```bash
-# Commit 1: deletions only
-git commit -m "chore: remove old gemini skills and config"
-# Commit 2: archive move only (already staged by git mv in step 2)
-# If git mv was already staged in step 2, run:
-git commit -m "docs: archive legacy gemini spec to docs/archive/"
+# Commit 1: deletions only — specify explicit paths to avoid committing staged git mv
+git commit skills/gemini skills/gemini-folder .gemini-config.json \
+    -m "chore: remove old gemini skills and config"
+
+# Commit 2: archive move only
+git commit docs/archive/gemini-review-spec.md \
+    -m "docs: archive legacy gemini spec to docs/archive/"
 ```
-Note: if both changes are already staged together, unstage the move first: `git restore --staged gemini-review-spec.md docs/archive/gemini-review-spec.md`, commit the `git rm` deletions, re-stage the move, then commit it separately.
+Using explicit file paths in `git commit` prevents accidentally committing staged changes from other steps.
 
 ---
 
@@ -583,7 +587,7 @@ Note: if both changes are already staged together, unstage the move first: `git 
 
 - [ ] **Step 1: Write references/setup.md**
 
-```markdown
+````markdown
 # OpenCode CLI Setup & Troubleshooting
 
 Shared reference for the opencode review skill.
@@ -660,11 +664,11 @@ Run `opencode providers login` and follow the prompts.
 ### Slow responses
 Complex reviews may take several minutes. The default timeout in
 `.opencode-review.json` covers most cases. Each sub-agent runs independently.
-```
+````
 
 - [ ] **Step 2: Write references/commands.md**
 
-```markdown
+````markdown
 # OpenCode CLI Quick Reference
 
 For complete documentation, see [official OpenCode docs](https://opencode.ai/docs).
@@ -720,11 +724,11 @@ opencode run "follow-up" -c        # Continue last session
 
 - Full CLI reference: `opencode --help`
 - Official docs: https://opencode.ai/docs
-```
+````
 
 - [ ] **Step 3: Write references/patterns.md**
 
-```markdown
+````markdown
 # OpenCode Integration Patterns
 
 Shared patterns for the opencode review skill.
@@ -807,7 +811,7 @@ Always validate OpenCode's recommendations:
 - Primary code generation (Claude Code's job)
 - File operations (use Claude Code's tools)
 - Running build/test commands (use Claude Code's Bash tool)
-```
+````
 
 - [ ] **Step 4: Run tests — references check should still pass**
 
@@ -853,9 +857,8 @@ Key changes:
 
 - [ ] **Step 3: Verify no Gemini references remain**
 
-Run: `grep -in "gemini" CLAUDE.md`
-Expected: no matches. If any remain, fix them before committing.
-(Exception: if a line explicitly references the archived spec file `docs/archive/gemini-review-spec.md` as historical context, that is acceptable.)
+Run: `grep -in "gemini" CLAUDE.md | grep -v "docs/archive/gemini-review-spec.md"`
+Expected: no output. Lines referencing `docs/archive/gemini-review-spec.md` are acceptable and filtered out. Any other "gemini" reference must be fixed before committing.
 
 - [ ] **Step 4: Commit**
 
@@ -877,7 +880,7 @@ Run: `cat README.md`
 
 - [ ] **Step 2: Rewrite README.md**
 
-```markdown
+````markdown
 # omnihola — OpenCode Review Plugin for Claude Code
 
 A Claude Code plugin that uses OpenCode CLI as a model-agnostic review harness.
@@ -936,7 +939,7 @@ See `references/setup.md` for full setup and troubleshooting.
 ## Version
 
 4.0.0
-```
+````
 
 - [ ] **Step 3: Commit**
 
