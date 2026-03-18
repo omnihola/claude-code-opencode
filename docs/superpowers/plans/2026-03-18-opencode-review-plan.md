@@ -195,6 +195,9 @@ fi
 pass_test
 
 run_test "Verify .opencode-review.json has required fields"
+# Uses python3 json.load() which validates both JSON syntax AND key presence.
+# json.load() will raise an exception on malformed JSON (invalid syntax, single
+# quotes, trailing commas, etc.), causing the test to fail with a clear message.
 REQUIRED_FIELDS=("model" "max_files_per_batch" "max_concurrent_agents" "exclude_patterns")
 for field in "${REQUIRED_FIELDS[@]}"; do
     if ! python3 -c "import json,sys; d=json.load(open('$PLUGIN_DIR/.opencode-review.json')); sys.exit(0 if '$field' in d else 1)" 2>/dev/null; then
@@ -320,7 +323,9 @@ Use OpenCode CLI for high-quality, model-agnostic reviews of code, plans, diffs,
 
 ## Configuration
 
-Read `.opencode-review.json` from the project root before every review. If the file is missing, use these defaults silently:
+Read `.opencode-review.json` from the project root before every review.
+- If the file is **missing**: use these defaults silently (no warning)
+- If the file **exists but is malformed** (invalid JSON or missing required keys): fail-fast with a clear message, e.g. "`.opencode-review.json` is not valid JSON — please fix it or delete it to use defaults"
 
 ```json
 {
@@ -380,7 +385,7 @@ Model: [provider/model]
 1. Read config: model, max_files_per_batch, max_concurrent_agents, exclude_patterns
 2. Discover files:
    - In a git repo: run `git ls-files` (respects .gitignore automatically)
-   - Fallback: `find . -type f` filtered by exclude_patterns
+   - Fallback (non-git): `find . -type f` with explicit exclusions built from `exclude_patterns`, e.g.: `find . -type f $(printf " -not -path './%s/*'" "${exclude_patterns[@]}")` — this ensures excluded directories are skipped even without `.gitignore`
 3. Group files into batches of `max_files_per_batch`, grouped semantically by parent directory (e.g., all `src/` files in one batch, all `tests/` in another)
 4. If total batches > max_concurrent_agents, split into sequential waves of max_concurrent_agents each. Wait for a full wave to complete before dispatching the next wave
 5. Dispatch parallel sub-agents (one per batch in the current wave):
@@ -416,7 +421,8 @@ Model: [provider/model]
 | `opencode` not installed | Fail-fast: "OpenCode CLI not found. Install with: `npm install -g opencode-ai`" |
 | Auth failure | Fail-fast: "OpenCode authentication failed. Run: `opencode providers login`" |
 | No files found (directory) | Fail-fast: "No files found in [path] matching current filters" |
-| Config file missing | Use defaults silently |
+| Config file missing | Use defaults silently (no warning) |
+| Config file present but malformed | Fail-fast: "`.opencode-review.json` is not valid JSON — fix it or delete it to use defaults" |
 | Sub-agent error (single-file) | Fail-fast, surface full error |
 | Sub-agent error (directory) | Note failure in synthesis, continue other batches |
 
@@ -425,7 +431,7 @@ Model: [provider/model]
 1. **Sub-agents only** — all `opencode run` calls go through sub-agents
 2. **Feedback only** — OpenCode critiques, Claude Code writes/modifies
 3. **`dangerouslyDisableSandbox: true`** — required for OpenCode filesystem access
-4. **Temp file cleanup** — always delete `.opencode-review-input.tmp` when done
+4. **Temp file cleanup** — always delete `.opencode-review-input.tmp` when done (both on success AND on failure — use a try/finally pattern or trap in the sub-agent)
 ```
 
 - [ ] **Step 2: Verify the file was created**
@@ -453,6 +459,8 @@ git commit -m "feat: add unified opencode review skill"
 - Create: `.opencode-review.json`
 
 - [ ] **Step 1: Write the config file**
+
+Note: all keys and string values use **double quotes** as required by the JSON spec.
 
 ```json
 {
@@ -553,11 +561,16 @@ git mv gemini-review-spec.md docs/archive/gemini-review-spec.md
 Run: `bash tests/test.sh 2>&1 | grep -A1 "gemini"`
 Expected: both "old gemini skills removed" and ".gemini-config.json removed" show `✓ Passed`
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Commit deletions and archive as two separate commits**
 
 ```bash
-git commit -m "chore: remove old gemini skills and config, archive legacy spec"
+# Commit 1: deletions only
+git commit -m "chore: remove old gemini skills and config"
+# Commit 2: archive move only (already staged by git mv in step 2)
+# If git mv was already staged in step 2, run:
+git commit -m "docs: archive legacy gemini spec to docs/archive/"
 ```
+Note: if both changes are already staged together, unstage the move first: `git restore --staged gemini-review-spec.md docs/archive/gemini-review-spec.md`, commit the `git rm` deletions, re-stage the move, then commit it separately.
 
 ---
 
