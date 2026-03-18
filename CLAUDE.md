@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-This is a Claude Code plugin that integrates Google Gemini CLI to provide four specialized skills: web search, code review (diff-review), plan review, and codebase analysis. The plugin follows a **consultant pattern** — Claude Code handles all code writing, file operations, and command execution while Gemini provides second opinions, real-time research, and architectural analysis.
+This is a Claude Code plugin that integrates OpenCode CLI to provide a unified, model-agnostic review skill. The plugin follows a **consultant pattern** — Claude Code handles all code writing, file operations, and command execution while OpenCode provides second opinions, reviews, and architectural analysis using any AI provider.
 
 ## Common Commands
 
@@ -20,48 +20,51 @@ claude plugin validate <plugin-dir>
 
 The plugin consists of:
 
-- **4 Skills** in `skills/` directory:
-  - `web-search/` — Real-time web research using Gemini's Google Search integration
-  - `diff-review/` — Code review of git changes for a second perspective
-  - `plan-review/` — Review and critique implementation plans
-  - `codebase-analysis/` — Deep architectural analysis using Gemini's `codebase_investigator` tool
+- **1 unified skill** in `skills/` directory:
+  - `opencode/` — Model-agnostic review skill for code, plans, diffs, and directories
 
 - **Shared references** in `references/`:
   - `setup.md` — Installation, authentication, and troubleshooting
-  - `commands.md` — Gemini CLI quick reference
+  - `commands.md` — OpenCode CLI quick reference
   - `patterns.md` — Integration patterns and best practices
 
 - **Plugin metadata** in `.claude-plugin/plugin.json` — Defines skill activation and plugin configuration
 
+- **Config file** `.opencode-review.json` — Sets default model (`provider/model` format), batching limits, and exclude patterns
+
 ## Skill Triggers
 
-Each skill activates on specific phrases:
-- **web-search**: "search with Gemini", "find current info about X", "what's the latest on Y"
-- **diff-review**: "have Gemini review my changes", "get code review from Gemini", "review this diff"
-- **plan-review**: "have Gemini review this plan", "get second opinion", "critique this plan"
-- **codebase-analysis**: "analyze this codebase", "map dependencies"
+The `opencode` skill activates on these phrases:
+- **Single-file review**: "review with opencode", "have opencode review", "get second opinion", "critique this"
+- **Directory review**: "review folder", "analyze directory", "scan project"
+
+Inline model override: "review with opencode using `google/gemini-2.5-pro`"
 
 ## Important Constraints
 
-1. **Gemini cannot run commands** — Claude must execute all shell commands and save output to files for Gemini to review
-2. **File access limited to workspace** — Gemini can only read files within the project directory (not `/tmp/` or `~/.claude/plans/`)
-3. **Requires sandbox bypass** — Use `dangerouslyDisableSandbox: true` when calling gemini via Bash tool due to EPERM errors
-4. **Authentication required** — Gemini CLI must be installed and authenticated before using any skill
+1. **OpenCode cannot run commands** — Claude must execute all shell commands; OpenCode reviews output saved to files
+2. **File access limited to workspace** — pass file paths via `-f`, or save inline content to `.opencode-review-input.tmp`
+3. **Requires sandbox bypass** — Use `dangerouslyDisableSandbox: true` when calling `opencode run` via Bash tool due to filesystem write requirements
+4. **Authentication required** — OpenCode CLI must be installed and authenticated (`opencode providers login`) before using the skill
+5. **Sub-agents only** — all `opencode run` calls go through sub-agents, never directly from the main session
 
 ## Model Selection
 
-- Default model (Gemini 3 Pro) for deep analysis, reviews, and complex tasks
-- Use `-m gemini-2.5-flash` for faster, lower-priority searches
+- Default model set in `.opencode-review.json` (default: `anthropic/claude-sonnet-4-6`)
+- Use a faster model (e.g., `anthropic/claude-haiku-4-5`) for lower-priority reviews
+- Override per-invocation inline: "review with opencode using `openai/gpt-4o`"
+- Run `opencode models` to list all available models
 
 ## Integration Pattern
 
-When using any Gemini skill:
-1. Save required data to project root (diffs, plans, etc.)
-2. Call gemini CLI with appropriate `--allowed-tools` flag
-3. Clean up temporary files after Gemini completes
-4. Present Gemini's feedback to the user without modification
+When using the opencode skill:
+1. Read `.opencode-review.json` for model and config (fallback to defaults if missing)
+2. Dispatch a sub-agent that calls `opencode run "prompt" -f <file> -m <provider/model>`
+3. Clean up any temp files (`.opencode-review-input.tmp`) after completion
+4. Present OpenCode's feedback without modification
 
 ## Additional Context
 
 - `docs/superpowers/specs/` — Contains plugin specifications and design documents
-- `gemini-review-spec.md` — Initial specification reference at project root
+- `docs/superpowers/plans/` — Contains implementation plans
+- `docs/archive/gemini-review-spec.md` — Archived initial Gemini specification (historical reference)
