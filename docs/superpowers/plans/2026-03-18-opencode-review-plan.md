@@ -91,6 +91,14 @@ else
     OPENCODE_CMD=""
 fi
 
+# Check for python3 (required for JSON validation tests)
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "Warning: python3 not found — JSON validation tests will be skipped"
+    PYTHON3_CMD=""
+else
+    PYTHON3_CMD="python3"
+fi
+
 INTEGRATION_TEST_TIMEOUT=300
 
 run_with_timeout() {
@@ -190,24 +198,31 @@ if [ ! -f "$PLUGIN_DIR/.opencode-review.json" ]; then
     fail_test ".opencode-review.json not found"
     exit 1
 fi
-if ! python3 -c "import json,sys; json.load(open('$PLUGIN_DIR/.opencode-review.json'))" 2>/dev/null; then
+if [ -z "$PYTHON3_CMD" ]; then
+    skip_test "python3 not found — skipping JSON syntax validation"
+elif ! "$PYTHON3_CMD" -c "import json,sys; json.load(open('$PLUGIN_DIR/.opencode-review.json'))" 2>/dev/null; then
     fail_test ".opencode-review.json is not valid JSON"
     exit 1
+else
+    pass_test
 fi
-pass_test
 
 run_test "Verify .opencode-review.json has required fields"
 # Uses python3 json.load() which validates both JSON syntax AND key presence.
 # json.load() will raise an exception on malformed JSON (invalid syntax, single
 # quotes, trailing commas, etc.), causing the test to fail with a clear message.
-REQUIRED_FIELDS=("model" "max_files_per_batch" "max_concurrent_agents" "exclude_patterns")
-for field in "${REQUIRED_FIELDS[@]}"; do
-    if ! python3 -c "import json,sys; d=json.load(open('$PLUGIN_DIR/.opencode-review.json')); sys.exit(0 if '$field' in d else 1)" 2>/dev/null; then
-        fail_test ".opencode-review.json missing field: $field"
-        exit 1
-    fi
-done
-pass_test
+if [ -z "$PYTHON3_CMD" ]; then
+    skip_test "python3 not found — skipping field validation"
+else
+    REQUIRED_FIELDS=("model" "max_files_per_batch" "max_concurrent_agents" "exclude_patterns")
+    for field in "${REQUIRED_FIELDS[@]}"; do
+        if ! "$PYTHON3_CMD" -c "import json,sys; d=json.load(open('$PLUGIN_DIR/.opencode-review.json')); sys.exit(0 if '$field' in d else 1)" 2>/dev/null; then
+            fail_test ".opencode-review.json missing field: $field"
+            exit 1
+        fi
+    done
+    pass_test
+fi
 
 run_test "Verify old .gemini-config.json is removed"
 if [ -f "$PLUGIN_DIR/.gemini-config.json" ]; then
@@ -303,13 +318,19 @@ git commit -m "test: update test.sh for opencode skill structure"
 **Files:**
 - Create: `skills/opencode/SKILL.md`
 
-- [ ] **Step 0: Verify opencode run flag syntax**
+- [ ] **Step 0: Pre-flight — confirm opencode CLI is available**
+
+Run: `which opencode || echo "NOT FOUND"`
+Expected: a path (e.g., `/Users/.../.opencode/bin/opencode`).
+If NOT FOUND: stop and instruct the user to install OpenCode CLI (`npm install -g opencode-ai`) before continuing. The SKILL.md can still be written, but it cannot be tested until opencode is installed.
+
+- [ ] **Step 2: Verify opencode run flag syntax**
 
 Run: `opencode run --help`
 Confirm the correct positioning of the prompt (positional), `-f`/`--file` (repeatable array), and `-m`/`--model` flags.
-If the ordering differs from `opencode run "prompt" -f file -m model`, adjust all command examples in Step 1 accordingly before writing the file.
+If the ordering differs from `opencode run "prompt" -f file -m model`, adjust all command examples in Step 3 accordingly before writing the file.
 
-- [ ] **Step 1: Create skills/opencode/ directory and SKILL.md**
+- [ ] **Step 3: Create skills/opencode/ directory and SKILL.md**
 
 Write `skills/opencode/SKILL.md` with the following content:
 
@@ -387,8 +408,8 @@ Model: [provider/model]
 1. Read config: model, max_files_per_batch, max_concurrent_agents, exclude_patterns
 2. Discover files:
    - In a git repo: run `git ls-files` (respects .gitignore automatically)
-   - Fallback (non-git): `find . -type f` with explicit exclusions built from `exclude_patterns`, e.g.: `find . -type f $(printf " -not -path './%s/*'" "${exclude_patterns[@]}")` — this ensures excluded directories are skipped even without `.gitignore`
-3. Group files into batches of `max_files_per_batch`, grouped semantically by parent directory (e.g., all `src/` files in one batch, all `tests/` in another)
+   - Fallback (non-git): `find . -type f` with explicit exclusions built from `exclude_patterns`. Quote each pattern to handle spaces: `find . -type f $(printf ' -not -path "./%s/*"' "${exclude_patterns[@]}")`. Note: default patterns (`node_modules`, `.git`, etc.) contain no special characters; patterns with spaces or glob characters would need additional escaping
+3. Group files into batches of `max_files_per_batch`, grouped by top-level directory — all files immediately under `src/` in one batch, all under `tests/` in another, all root-level files in a final batch. Files deeper than one level (e.g., `src/utils/helper.py`) belong to their top-level ancestor's batch (`src/`)
 4. If total batches > max_concurrent_agents, split into sequential waves of max_concurrent_agents each. Wait for a full wave to complete before dispatching the next wave
 5. Dispatch parallel sub-agents (one per batch in the current wave):
    - Each sub-agent runs: `opencode run "Review these files for quality, bugs, and improvement opportunities. [user's focus if specified]" -f file1 -f file2 ... -m <provider/model>` (use `dangerouslyDisableSandbox: true`)
@@ -436,17 +457,17 @@ Model: [provider/model]
 4. **Temp file cleanup** — always delete `.opencode-review-input.tmp` when done (both on success AND on failure — use a try/finally pattern or trap in the sub-agent)
 ````
 
-- [ ] **Step 2: Verify the file was created**
+- [ ] **Step 4: Verify the file was created**
 
 Run: `head -5 skills/opencode/SKILL.md`
 Expected: frontmatter with `name: opencode`
 
-- [ ] **Step 3: Run tests — opencode skill check should now pass**
+- [ ] **Step 5: Run tests — opencode skill check should now pass**
 
 Run: `bash tests/test.sh 2>&1 | grep -A1 "opencode skill"`
 Expected: `✓ Passed` for the opencode skill frontmatter test.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add skills/opencode/SKILL.md
