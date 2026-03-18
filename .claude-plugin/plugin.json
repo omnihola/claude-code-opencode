@@ -1,24 +1,20 @@
 {
   "name": "omnihola",
-  "description": "Gemini CLI integration with two skills: gemini (single file review) and gemini-folder (directory review). Auto-detects content type and domain for code, plan, academic, technical, and research reviews.",
-  "version": "3.0.0",
+  "description": "OpenCode CLI integration: model-agnostic review skill for code, plans, and directories. Supports any AI provider via provider/model config.",
+  "version": "4.0.0",
   "author": {
     "name": "robbyt",
     "email": "robbyt@robbyt.net"
   },
   "license": "MIT",
   "keywords": [
-    "gemini",
+    "opencode",
     "ai",
     "code-review",
     "plan-review",
-    "academic-review",
-    "technical-review",
-    "web-search",
-    "unified-review"
+    "directory-review",
+    "model-agnostic",
+    "multi-provider"
   ],
-  "skills": [
-    "./skills/gemini",
-    "./skills/gemini-folder"
-  ]
+  "skills": ["./skills/opencode"]
 }
